@@ -52,7 +52,7 @@ err = q.Send(ctx, []byte("work item"))
 - On a `Channel` or `Conn`, the other side gets every message the dead peer sent, then `ErrPeerGone`.
 - `CreateQueue` returns `ErrInUse` while a live process holds the name. It replaces an instance whose creator died, and the first create in a process sweeps what crashed processes left behind.
 
-Death is detected through a socket the kernel closes when the process exits, not by a poll or a timeout. See [docs/design.md](docs/design.md). Call `ipc.Release()` just before exit to remove that socket file yourself.
+A poll or a timeout detects Death. See [docs/design.md](docs/design.md). Call `ipc.Release()` just before exit to remove that socket file yourself.
 
 ## Streams
 
@@ -64,6 +64,15 @@ conn, err := ipc.Dial("rpc")     // the other
 
 enc := gob.NewEncoder(conn)
 dec := gob.NewDecoder(conn)
+```
+
+`ListenStream` is the form for many dialers. It returns a `net.Listener`, and each `DialStream` gets a stream of its own. A dial that comes before the listener parks until it starts. Only Go has it so far.
+
+```go
+l, err := ipc.ListenStream("rpc")           // one process
+conn, err := l.Accept()
+
+conn, err := ipc.DialStream(ctx, "rpc")     // any number of others
 ```
 
 ## Services
@@ -81,6 +90,8 @@ defer svc.Close()
 c, err := ipc.Connect(ctx, "policy")
 replyTyp, reply, err := c.Call(ctx, 1, []byte("ping"))
 ```
+
+`TryConnect` is `Connect` for a service that must run now. It returns `ErrNoService` at once when no live process serves the name.
 
 An error a handler returns reaches the client as a `*CallError`. With ipcgen messages, `TypedHandler` and `CallTyped` dispatch on type ID, so neither side touches bytes. Python has `goipc.service.serve` and `connect`, C has `goipc_service_serve` and `goipc_client_call`, and C++ has `goipc::Service` and `goipc::Client`. The protocol is `spec/service.md`.
 
@@ -119,7 +130,7 @@ The event keeps a signal that arrives before its waiter. A check-then-wait seque
 
 A send into a queue with room makes no system call. Neither does a receive from a queue that holds a message. Both are a few atomic operations on shared memory. A system call happens only when a side has to sleep, or when a sleeping peer has to be woken.
 
-Nothing spins, by design. A spin in user space burns a whole timeslice whenever the peer that holds the data is not running. That is the case a busy IPC path hits under load. See [this thread](https://www.realworldtech.com/forum/?threadid=189711&curpostid=189723) for the argument in full.
+Nothing spins, by design. A spin in user space burns a whole timeslice when the peer that holds the data is not running. That is the case a busy IPC path hits under load. See [this thread](https://www.realworldtech.com/forum/?threadid=189711&curpostid=189723) for the argument in full.
 
 The test suite holds this package to that claim. `TestBlockedEndpointsConsumeNoCPU` measures the processor time of a process whose endpoints are all parked. `TestParkedWaitersHoldNoThreads` counts the OS threads that parked waiters occupy.
 
@@ -134,7 +145,7 @@ EventPingPong          3911 ns/op   4 allocs/op   # the wake primitive alone
 QueuePingPong          4748 ns/op   4 allocs/op   # parks on every message
 ```
 
-The ring is the fast path and costs no system call. Everything above a microsecond is the wakeup, and a wakeup happens whenever a side finds nothing to do. A consumer that outruns its producer therefore parks on almost every message, and pays for it. `ReadBatch` is the answer when a burst exists, because it amortizes one wakeup over the whole batch.
+The ring is the fast path and costs no system call. Everything above a microsecond is the wakeup, and a wakeup happens when a side finds nothing to do. A consumer that outruns its producer therefore parks on almost every message, and pays for it. `ReadBatch` is the answer when a burst exists, because it amortizes one wakeup over the whole batch.
 
 ## Other languages
 

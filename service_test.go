@@ -3,6 +3,7 @@
 package ipc
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -288,6 +289,27 @@ func TestServiceRejectsAnOversizedCall(t *testing.T) {
 	assert.Equal(t, testEchoed, typ)
 }
 
+// TestServiceEchoesRequestsOfEverySize sends a small request, the largest
+// one and a small one again on one connection. The service keeps one buffer
+// per client, which grows with the requests.
+func TestServiceEchoesRequestsOfEverySize(t *testing.T) {
+	name := uniqueName(t)
+	serveTest(t, name)
+	c := connectTest(t, name)
+	ctx := contextWithTimeout(t)
+	for _, size := range []int{3, c.MaxPayloadSize(), 0, 100, c.MaxPayloadSize() / 2, 7} {
+		req := make([]byte, size)
+		for i := range req {
+			req[i] = byte(i + size)
+		}
+		typ, reply, err := c.Call(ctx, testEcho, req)
+		require.NoError(t, err)
+		assert.Equal(t, testEchoed, typ)
+		assert.Equal(t, len(req), len(reply), "size %d", size)
+		assert.True(t, bytes.Equal(req, reply), "a request of %d bytes came back changed", size)
+	}
+}
+
 // A prompt's token array travels in one call, so a default service channel has to hold a whole context.
 func TestServiceCarriesAFullContextPrompt(t *testing.T) {
 	name := uniqueName(t)
@@ -325,6 +347,52 @@ func TestServiceConnectGivesUpWithItsContext(t *testing.T) {
 	_, err := Connect(ctx, name, WithCapacity(MinCapacity))
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.Empty(t, scanClients(name), "a client that gives up must unlink its channel")
+}
+
+func TestTryConnectReportsNoServiceAtOnce(t *testing.T) {
+	name := uniqueName(t)
+	// The context has no deadline: a TryConnect that waits would hang the test.
+	_, err := TryConnect(context.Background(), name, WithCapacity(MinCapacity))
+	assert.ErrorIs(t, err, ErrNoService)
+	assert.Empty(t, scanClients(name), "a refused connect must leave no channel")
+}
+
+func TestTryConnectReachesARunningService(t *testing.T) {
+	name := uniqueName(t)
+	serveTest(t, name)
+	ctx := contextWithTimeout(t)
+	c, err := TryConnect(ctx, name, WithCapacity(MinCapacity))
+	require.NoError(t, err)
+	defer c.Close()
+	typ, reply, err := c.Call(ctx, testEcho, []byte("now"))
+	require.NoError(t, err)
+	assert.Equal(t, testEchoed, typ)
+	assert.Equal(t, "now", string(reply))
+}
+
+func TestTryConnectReportsAServiceThatClosed(t *testing.T) {
+	name := uniqueName(t)
+	svc, _ := serveTest(t, name)
+	require.NoError(t, svc.Close())
+	_, err := TryConnect(context.Background(), name, WithCapacity(MinCapacity))
+	assert.ErrorIs(t, err, ErrNoService)
+}
+
+// TestTryConnectReportsAServiceThatWentWithoutUnlink leaves the queue name in
+// place, as a server that exits does.
+func TestTryConnectReportsAServiceThatWentWithoutUnlink(t *testing.T) {
+	name := uniqueName(t)
+	q, err := CreateQueue(name+serviceRegistrySuffix, WithCapacity(MinCapacity))
+	require.NoError(t, err)
+	t.Cleanup(func() { q.Unlink() })
+	require.NoError(t, q.Close())
+	_, err = TryConnect(context.Background(), name, WithCapacity(MinCapacity))
+	assert.ErrorIs(t, err, ErrNoService)
+}
+
+func TestTryConnectRejectsABadName(t *testing.T) {
+	_, err := TryConnect(contextWithTimeout(t), "no/slashes")
+	assert.ErrorIs(t, err, ErrInvalidName)
 }
 
 // counterMessage is a hand-written Message, as ipcgen would generate one.
