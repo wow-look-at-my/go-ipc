@@ -31,15 +31,11 @@ A process killed before `Unlink` leaves its instance behind. On Linux that is me
 
 The sweep takes each lock for a moment. A creator that races it on a stale name can get `ErrInUse`, and succeeds when it tries again. The sweep takes a lock only on a name file that exists, and never makes one. A name that its owner removed therefore does not come back for a moment under a sweep that listed it earlier.
 
-<<<<<<< HEAD
-A creator makes its instance before it publishes the id, so a creator that dies in between leaves. An instance that no name file points at. The Go sweep finds such an instance by its events. Under the lock of the name it also goes by the segment file. A native macOS build keeps a segment file in the temporary directory, outside the runtime directory, and the sweep reads both. It removes the instance under that lock.
-
-When the name file is gone too, it removes an instance that shows both events, with no lock. A host whose events are sockets shows no event name, so there an instance with no name file stays. The C and C++ sweeps do not do this yet.
-=======
 A creator makes its instance before it publishes the id, so a creator that dies in between leaves. An instance that no name file points at. The Go sweep finds such an instance by its events. Under the lock of the name it also goes by the segment file. It removes the instance under that lock. When the name file is gone too, it removes an instance that shows both events, with no lock.
 
 A host whose events are sockets shows no event name, so there an instance with no name file stays. The C and C++ sweeps do not do this yet.
->>>>>>> f500844d11c162c415ff841eb87bfda400516486
+
+A native macOS build keeps a segment file in the temporary directory, outside the runtime directory. The sweep reads both directories there.
 
 ## Ring layout
 
