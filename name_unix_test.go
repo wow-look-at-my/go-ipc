@@ -127,8 +127,9 @@ func TestSweepFindsAnUnpublishedInstanceByItsSegment(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { removeName(name) })
 	abandonBuild(t, name)
-	require.NoError(t, lock.release())
+	// The files are counted while the lock is held.
 	require.Len(t, filesOf(t, name), 2, "the name file and the segment")
+	require.NoError(t, lock.release())
 
 	sweepDir(runtimeDir())
 	assert.Empty(t, filesOf(t, name))
