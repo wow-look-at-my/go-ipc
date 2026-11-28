@@ -135,6 +135,27 @@ func TestSweepFindsAnUnpublishedInstanceByItsSegment(t *testing.T) {
 	assert.Empty(t, filesOf(t, name))
 }
 
+// TestSweepReadsSegmentsOutsideTheRuntimeDir stands for a host that keeps a
+// segment file in a directory of its own, as macOS does.
+func TestSweepReadsSegmentsOutsideTheRuntimeDir(t *testing.T) {
+	t.Serial()
+	apart := t.TempDir()
+	old := segmentDir
+	segmentDir = func() string { return apart }
+	t.Cleanup(func() { segmentDir = old })
+
+	segment := segmentPrefix + "jobs.0123456789abcdef"
+	require.NoError(t, os.WriteFile(filepath.Join(apart, segment), nil, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(apart, "not-a-segment"), nil, 0o600))
+
+	var names []string
+	for _, entry := range segmentEntries(runtimeDir()) {
+		names = append(names, entry.Name())
+	}
+	assert.Equal(t, []string{segment}, names)
+	assert.Empty(t, segmentEntries(apart), "a sweep of another directory read the segments")
+}
+
 func TestSweepRemovesAnInstanceWithNoNameFile(t *testing.T) {
 	name := uniqueName(t)
 	abandonBuild(t, name)

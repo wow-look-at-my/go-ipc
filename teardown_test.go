@@ -14,17 +14,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// filesOf lists every file of the runtime directory that belongs to name. Its
-// name files, its segments and its events, with those of the endpoints under
-// it.
+// filesOf lists every file that belongs to name, in the runtime directory and
+// the segment directory. Its name files, its segments and its events, with
+// those of the endpoints under it.
 func filesOf(t testing.TB, name string) []string {
 	t.Helper()
-	entries, err := os.ReadDir(runtimeDir())
-	require.NoError(t, err)
+	dirs := []string{runtimeDir()}
+	if segmentDir() != runtimeDir() {
+		dirs = append(dirs, segmentDir())
+	}
 	var found []string
-	for _, entry := range entries {
-		if strings.Contains(entry.Name(), "-"+name+".") {
-			found = append(found, entry.Name())
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(dir)
+		require.NoError(t, err)
+		for _, entry := range entries {
+			if strings.Contains(entry.Name(), "-"+name+".") {
+				found = append(found, entry.Name())
+			}
 		}
 	}
 	return found
