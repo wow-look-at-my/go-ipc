@@ -114,9 +114,18 @@ func (e *eventImpl) wait(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		defer windows.CloseHandle(cancel)
-		stop := context.AfterFunc(ctx, func() { windows.SetEvent(cancel) })
-		defer stop()
+		// Windows gives a closed handle's value to the next handle it makes.
+		set := make(chan struct{})
+		stop := context.AfterFunc(ctx, func() {
+			windows.SetEvent(cancel)
+			close(set)
+		})
+		defer func() {
+			if !stop() {
+				<-set
+			}
+			windows.CloseHandle(cancel)
+		}()
 		handles = append(handles, cancel)
 	}
 
