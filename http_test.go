@@ -88,23 +88,6 @@ func (s *streamHTTP) describe() string {
 	return b.String()
 }
 
-// pendingTokens counts the wakeups that no waiter took from the event. It
-// takes them, so only a test that already failed calls it.
-func pendingTokens(ev *Event) string {
-	if ev.impl.sock != nil {
-		return "socket backend"
-	}
-	f, err := ev.impl.dupFIFO()
-	if err != nil {
-		return err.Error()
-	}
-	defer f.Close()
-	f.SetReadDeadline(time.Now().Add(50 * time.Millisecond))
-	buf := make([]byte, pipeBuf)
-	n, _ := f.Read(buf)
-	return fmt.Sprint(n)
-}
-
 func (s *streamHTTP) post(ctx context.Context, body string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://ipc/echo", strings.NewReader(body))
 	if err != nil {
