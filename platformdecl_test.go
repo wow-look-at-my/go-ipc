@@ -15,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/wow-look-at-my/go-containers/set"
 )
 
 // go-toolchain compiles this package for cosmo only. A consumer compiles it
@@ -40,7 +41,7 @@ func TestMissingDeclarationsAreFound(t *testing.T) {
 		require.NoError(t, err)
 		files = append(files, file)
 	}
-	problems := typeCheckProblems(fset, files, map[string]bool{"onlyUnixConst": true})
+	problems := typeCheckProblems(fset, files, set.Of("onlyUnixConst"))
 	require.Len(t, problems, 2, "problems: %q", problems)
 	joined := strings.Join(problems, "\n")
 	assert.Contains(t, joined, "has no field or method onlyUnix")
@@ -49,9 +50,9 @@ func TestMissingDeclarationsAreFound(t *testing.T) {
 
 // declaredAnywhere answers each package-level name that a file of this
 // directory declares, for any host.
-func declaredAnywhere(t *testing.T) map[string]bool {
+func declaredAnywhere(t *testing.T) set.Set[string] {
 	t.Helper()
-	names := map[string]bool{}
+	names := set.New[string]()
 	sources, err := filepath.Glob("*.go")
 	require.NoError(t, err)
 	fset := token.NewFileSet()
@@ -62,16 +63,16 @@ func declaredAnywhere(t *testing.T) map[string]bool {
 			switch decl := decl.(type) {
 			case *ast.FuncDecl:
 				if decl.Recv == nil {
-					names[decl.Name.Name] = true
+					names.Add(decl.Name.Name)
 				}
 			case *ast.GenDecl:
 				for _, spec := range decl.Specs {
 					switch spec := spec.(type) {
 					case *ast.TypeSpec:
-						names[spec.Name.Name] = true
+						names.Add(spec.Name.Name)
 					case *ast.ValueSpec:
 						for _, name := range spec.Names {
-							names[name.Name] = true
+							names.Add(name.Name)
 						}
 					}
 				}
@@ -83,7 +84,7 @@ func declaredAnywhere(t *testing.T) map[string]bool {
 
 // missingDeclarations type-checks the files that a build for goos selects,
 // tests included.
-func missingDeclarations(t *testing.T, goos string, declared map[string]bool) []string {
+func missingDeclarations(t *testing.T, goos string, declared set.Set[string]) []string {
 	t.Helper()
 	ctx := build.Default
 	ctx.GOOS, ctx.GOARCH, ctx.CgoEnabled = goos, "amd64", false
@@ -106,14 +107,14 @@ var undefinedName = regexp.MustCompile(`undefined: (\w+)$`)
 // typeCheckProblems type-checks the files with every import empty. It answers
 // the errors about this package's own declarations: a field or a method that
 // a type lacks. A missing name that some file of the directory declares.
-func typeCheckProblems(fset *token.FileSet, files []*ast.File, declared map[string]bool) []string {
+func typeCheckProblems(fset *token.FileSet, files []*ast.File, declared set.Set[string]) []string {
 	var problems []string
 	config := types.Config{
 		Importer: emptyImporter{},
 		Error: func(err error) {
 			text := err.Error()
 			name := undefinedName.FindStringSubmatch(text)
-			if strings.Contains(text, "has no field or method") || (name != nil && declared[name[1]]) {
+			if strings.Contains(text, "has no field or method") || (name != nil && declared.Contains(name[1])) {
 				problems = append(problems, text)
 			}
 		},
