@@ -4,6 +4,9 @@ package ipc
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -141,6 +144,43 @@ func TestOpenEventJoinsExistingName(t *testing.T) {
 
 	require.NoError(t, creator.Signal())
 	require.NoError(t, <-result)
+}
+
+// A wait that a signal ends while its context ends leaves nothing behind that
+// reaches another waiter. On Windows the cancel handle of that wait closes,
+// and the next wait gets a handle with the same value. A late signal of the
+// handle then woke the new waiter, which reported a closed event.
+func TestEventWaitThatRacesItsCancelLeavesOtherWaitersAlone(t *testing.T) {
+	e := newTestEvent(t)
+
+	const (
+		waiters = 8
+		rounds  = 2000
+	)
+	var enders sync.WaitGroup
+	failures := make(chan error, waiters)
+	for w := 0; w < waiters; w++ {
+		go func() {
+			for i := 0; i < rounds; i++ {
+				ctx, cancel := context.WithCancel(context.Background())
+				enders.Add(1)
+				go func() {
+					defer enders.Done()
+					e.Signal()
+					cancel()
+				}()
+				if err := e.Wait(ctx); err != nil && !errors.Is(err, context.Canceled) {
+					failures <- fmt.Errorf("round %d: a wait on an open event returned %w", i, err)
+					return
+				}
+			}
+			failures <- nil
+		}()
+	}
+	for w := 0; w < waiters; w++ {
+		require.NoError(t, <-failures)
+	}
+	enders.Wait()
 }
 
 func TestOpenEventRejectsMissingName(t *testing.T) {
