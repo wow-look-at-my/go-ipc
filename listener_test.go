@@ -200,7 +200,9 @@ func TestAcceptedStreamRemovesTheNamesOfADeadDialer(t *testing.T) {
 	require.NoError(t, server.SetReadDeadline(time.Now().Add(10*time.Second)))
 	_, err = server.Read(make([]byte, 1))
 	require.ErrorIs(t, err, ErrPeerGone)
-	require.Len(t, scanChannels(name, listenerClientPrefix), 1)
+	if nameOutlivesHolder {
+		require.Len(t, scanChannels(name, listenerClientPrefix), 1)
+	}
 	require.NoError(t, server.Close())
 	assert.Empty(t, scanChannels(name, listenerClientPrefix))
 }

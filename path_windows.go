@@ -32,6 +32,9 @@ var (
 	dir     string
 )
 
+// segmentDir is the runtime directory: a segment is a named mapping on this host, and no file holds it.
+var segmentDir = runtimeDir
+
 func eventPath(name string) string {
 	return filepath.Join(runtimeDir(), "go-ipc-"+name+".event")
 }

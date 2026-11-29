@@ -35,6 +35,8 @@ A creator makes its instance before it publishes the id, so a creator that dies 
 
 A host whose events are sockets shows no event name, so there an instance with no name file stays. The C and C++ sweeps do not do this yet.
 
+A native macOS build keeps a segment file in the temporary directory, outside the runtime directory. The sweep reads both directories there.
+
 ## Ring layout
 
 The control block is a run of cache lines, then the table of claim slots. `HeaderSize` is its size. Each cursor that a different party writes gets a line of its own.

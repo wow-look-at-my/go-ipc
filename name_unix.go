@@ -175,7 +175,7 @@ func sweepDir(dir string) {
 	}
 	var names []string
 	built := builtInstances{}
-	for _, entry := range entries {
+	for _, entry := range append(entries, segmentEntries(dir)...) {
 		if strings.HasPrefix(entry.Name(), "go-ipc-life-") && strings.HasSuffix(entry.Name(), ".sock") {
 			sweepLife(filepath.Join(dir, entry.Name()))
 			continue
@@ -212,6 +212,25 @@ func sweepDir(dir string) {
 
 // segmentPrefix starts the file name of a segment, where a host keeps segments as files.
 const segmentPrefix = "go-shm-"
+
+// segmentEntries lists the segments of a host that keeps them outside the
+// runtime directory. A sweep of that directory does not see them otherwise.
+func segmentEntries(dir string) []os.DirEntry {
+	if dir != runtimeDir() || segmentDir() == dir {
+		return nil
+	}
+	entries, err := os.ReadDir(segmentDir())
+	if err != nil {
+		return nil
+	}
+	var segments []os.DirEntry
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), segmentPrefix) {
+			segments = append(segments, entry)
+		}
+	}
+	return segments
+}
 
 // builtInstances maps a name to the instances whose files are in the directory.
 type builtInstances map[string]map[string]int
