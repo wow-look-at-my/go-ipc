@@ -37,10 +37,11 @@ func TestReadDeadlineLosesNoBytes(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := range rounds {
-			if _, err := client.Write([]byte{byte(i)}); err != nil {
-				t.Errorf("write %d: %v", i, err)
+			_, err := client.Write([]byte{byte(i)})
+			if !assert.NoError(t, err) {
 				return
 			}
+
 		}
 	}()
 
