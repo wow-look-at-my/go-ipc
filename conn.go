@@ -110,6 +110,11 @@ func (c *Conn) Channel() *Channel { return c.ch }
 
 // translate maps a context error onto the error a net.Conn caller expects.
 func (c *Conn) translate(ctx context.Context, err error) error {
+	// An operation that finished stands, even when its deadline fired at the
+	// same moment. A receive already took its record out of the ring.
+	if err == nil {
+		return nil
+	}
 	if errors.Is(err, ErrPeerGone) {
 		c.gone.Store(true)
 	}
