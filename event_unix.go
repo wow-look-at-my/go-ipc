@@ -274,6 +274,10 @@ func (e *eventImpl) wait(ctx context.Context) error {
 			}
 			// A deadline with no live cancellation behind it came from an earlier waiter whose cancellation landed.
 			r.f.SetReadDeadline(time.Time{})
+			// A cancel that lands between the check and the reset is undone by the reset, so check again.
+			if cerr := ctx.Err(); cerr != nil {
+				return cerr
+			}
 		case errors.Is(rerr, os.ErrClosed), e.gone.Load():
 			// Close aborts an in-flight read by closing the handle under it.
 			return ErrClosed
